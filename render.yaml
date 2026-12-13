@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ogxmeet
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      # Add these in the Render dashboard (TURN server):
+      # TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL
