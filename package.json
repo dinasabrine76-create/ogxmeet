@@ -3,12 +3,30 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": {"dev": "concurrently \"npm:server\" \"npm:client\"","client":"vite --host 0.0.0.0","server":"node server/index.js","build":"vite build","start":"node server/index.js"},
-  "dependencies": {
-    "@vitejs/plugin-react":"latest","vite":"latest","react":"latest","react-dom":"latest",
-    "lucide-react":"^0.468.0","recharts":"^2.15.0","papaparse":"^5.4.1","xlsx":"^0.18.5",
-    "socket.io":"^4.8.1","socket.io-client":"^4.8.1","express":"^4.21.2","cors":"^2.8.5",
-    "concurrently":"^9.1.2"
+  "scripts": {
+    "dev": "concurrently \"npm:server\" \"npm:client\"",
+    "client": "vite --host 0.0.0.0",
+    "server": "node server/index.js",
+    "build": "node node_modules/vite/bin/vite.js build",
+    "start": "node server/index.js"
   },
-  "devDependencies": {}
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.5.2",
+    "vite": "^6.3.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "lucide-react": "^0.468.0",
+    "recharts": "^2.15.0",
+    "papaparse": "^5.4.1",
+    "xlsx": "^0.18.5",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "express": "^4.21.2",
+    "cors": "^2.8.5",
+    "concurrently": "^9.1.2"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=20.19"
+  }
 }
