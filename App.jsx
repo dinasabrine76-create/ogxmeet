@@ -10,15 +10,37 @@ const COLORS=['#8b7cff','#27c7a5','#f4b860','#ef7895','#59a6ff','#b8d66b'];
 const sample=[{month:'Jan',revenue:12000,orders:180,region:'North'},{month:'Feb',revenue:15500,orders:220,region:'South'},{month:'Mar',revenue:13800,orders:205,region:'East'},{month:'Apr',revenue:19400,orders:280,region:'North'},{month:'May',revenue:22100,orders:315,region:'West'},{month:'Jun',revenue:24800,orders:360,region:'South'}];
 const money=n=>new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(n||0);
 function App(){
- const [page,setPage]=useState('home'),[roomId,setRoomId]=useState(new URLSearchParams(location.search).get('room')||''),[name,setName]=useState('Alex Morgan'),[joinCode,setJoinCode]=useState(''),[notice,setNotice]=useState('');
- const [data,setData]=useState(sample),[columns,setColumns]=useState(['month','revenue','orders','region']),[xKey,setXKey]=useState('month'),[yKey,setYKey]=useState('revenue'),[chart,setChart]=useState('bar'),[title,setTitle]=useState('Revenue overview'),[filter,setFilter]=useState(''),[palette,setPalette]=useState(0);
+const [page,setPage]=useState('home'),
+[roomId,setRoomId]=useState(new URLSearchParams(location.search).get('room')||''),
+[name,setName]=useState(localStorage.getItem('ogxmeet-name')||''),
+[joinCode,setJoinCode]=useState(''),
+[notice,setNotice]=useState(''); const [data,setData]=useState(sample),[columns,setColumns]=useState(['month','revenue','orders','region']),[xKey,setXKey]=useState('month'),[yKey,setYKey]=useState('revenue'),[chart,setChart]=useState('bar'),[title,setTitle]=useState('Revenue overview'),[filter,setFilter]=useState(''),[palette,setPalette]=useState(0);
  const [camera,setCamera]=useState(false),[mic,setMic]=useState(false),[screen,setScreen]=useState(false),[layout,setLayout]=useState('grid'),[people,setPeople]=useState([]),[messages,setMessages]=useState([]),[chat,setChat]=useState(''),[showChat,setShowChat]=useState(false),[connected,setConnected]=useState(false);
  const socket=useRef(null),localVideo=useRef(null),localStream=useRef(null),screenStream=useRef(null),remoteVideos=useRef({}),pcs=useRef({}),iceRef=useRef([{urls:'stun:stun.l.google.com:19302'}]);
  const filtered=useMemo(()=>data.filter(r=>!filter||Object.values(r).some(v=>String(v).toLowerCase().includes(filter.toLowerCase()))),[data,filter]);
  const numeric=columns.filter(c=>data.some(r=>typeof r[c]==='number'));const labels=columns.filter(c=>!numeric.includes(c));
  useEffect(()=>{if(!columns.includes(xKey))setXKey(columns[0]||'');if(!numeric.includes(yKey)&&numeric[0])setYKey(numeric[0]);},[columns.join(','),numeric.join(',')]);
- async function createRoom(){try{const r=await fetch(`${API}/api/rooms`,{method:'POST'});const j=await r.json();setRoomId(j.roomId);setPage('meeting');history.pushState({},'',`?room=${j.roomId}`);}catch{const id=Math.random().toString(36).slice(2,10).toUpperCase();setRoomId(id);setPage('meeting');history.pushState({},'',`?room=${id}`);setNotice('Local demo room created. Start the signaling server for multi-user calls.');}}
+async function createRoom() {
+  const participantName = askForName();
+  if (!participantName) return;
 
+  try {
+    const r = await fetch(`${API}/api/rooms`, {method:'POST'});
+    const j = await r.json();
+
+    setRoomId(j.roomId);
+    setPage('meeting');
+    history.pushState({}, '', `?room=${j.roomId}`);
+  } catch {
+    const id = Math.random().toString(36).slice(2,10).toUpperCase();
+
+    setRoomId(id);
+    setPage('meeting');
+    history.pushState({}, '', `?room=${id}`);
+
+    setNotice('Local demo room created. Start the signaling server for multi-user calls.');
+  }
+}
 async function copyInviteLink() {
   if (!roomId) {
     setNotice('Please create or join a meeting first.');
@@ -34,9 +56,39 @@ async function copyInviteLink() {
     setNotice('Copy failed. Please copy this link manually: ' + link);
   }
 }
+function askForName() {
+  let currentName = name.trim();
 
- function joinRoom(){const id=(joinCode||roomId).trim().toUpperCase();if(!id)return;setRoomId(id);setPage('meeting');history.pushState({},'',`?room=${id}`);}
- async function startMedia(){try{const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});localStream.current=stream;if(localVideo.current)localVideo.current.srcObject=stream;
+  if (!currentName) {
+    currentName = window.prompt('Enter your name:')?.trim() || '';
+  }
+
+  if (!currentName) {
+    setNotice('Please enter your name before joining.');
+    return '';
+  }
+
+  currentName = currentName.slice(0, 40);
+  setName(currentName);
+  localStorage.setItem('ogxmeet-name', currentName);
+
+  return currentName;
+}
+function joinRoom() {
+  const participantName = askForName();
+  if (!participantName) return;
+
+  const id = (joinCode || roomId).trim().toUpperCase();
+
+  if (!id) {
+    setNotice('Please enter a meeting code.');
+    return;
+  }
+
+  setRoomId(id);
+  setPage('meeting');
+  history.pushState({}, '', `?room=${id}`);
+} async function startMedia(){try{const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});localStream.current=stream;if(localVideo.current)localVideo.current.srcObject=stream;
    Object.values(pcs.current).forEach(pc=>stream.getTracks().forEach(track=>{if(!pc.getSenders().some(sender=>sender.track?.kind===track.kind))pc.addTrack(track,stream);}));
    setCamera(true);setMic(true);setNotice('Camera and microphone are active.');}catch(e){setNotice('Camera/microphone permission was not granted. Check browser permissions and HTTPS/localhost.');}}
  function stopMedia(){localStream.current?.getTracks().forEach(t=>t.stop());localStream.current=null;setCamera(false);setMic(false);}
@@ -56,12 +108,27 @@ async function copyInviteLink() {
   s.on('webrtc-offer',async({from,offer,name:n})=>{const pc=await addPeer(from,false);await pc.setRemoteDescription(new RTCSessionDescription(offer));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);s.emit('webrtc-answer',{to:from,answer});setPeople(p=>p.map(x=>x.id===from?{...x,name:n,status:'connected'}:x));});
   s.on('webrtc-answer',async({from,answer})=>{await pcs.current[from]?.setRemoteDescription(new RTCSessionDescription(answer));setPeople(p=>p.map(x=>x.id===from?{...x,status:'connected'}:x));});
   s.on('webrtc-ice',async({from,candidate})=>{try{await pcs.current[from]?.addIceCandidate(new RTCIceCandidate(candidate));}catch{}});
+  s.on('participants-updated', participants => {
+  setPeople(old =>
+    participants
+      .filter(p => p.id !== s.id)
+      .map(p => {
+        const previous = old.find(x => x.id === p.id);
+
+        return {
+          ...p,
+          stream: previous?.stream,
+          status: previous?.status || 'joining'
+        };
+      })
+  );
+});
   s.on('peer-left',({id})=>{pcs.current[id]?.close();delete pcs.current[id];setPeople(p=>p.filter(x=>x.id!==id));});
   s.on('chat-message',m=>setMessages(p=>[...p,m]));s.on('dashboard-sync',d=>{if(d?.data)setData(d.data);});
  })();
   return()=>{cancelled=true;s?.disconnect();Object.values(pcs.current).forEach(p=>p.close());pcs.current={};stopMedia();screenStream.current?.getTracks().forEach(t=>t.stop());};
  },[page,roomId]);
- useEffect(()=>{if(localVideo.current&&localStream.current)localVideo.current.srcObject=localStream.current;},[page,camera]);
+ useEffect(()=>{if(localVideo.current&&localStream.current)localVideo.current.srcObject=localStream.current;},[page,roomId,name]);
  async function toggleMic(){if(!localStream.current){await startMedia();return;}const next=!mic;localStream.current.getAudioTracks().forEach(t=>t.enabled=next);setMic(next);}
  async function toggleCamera(){if(!localStream.current){await startMedia();return;}const next=!camera;localStream.current.getVideoTracks().forEach(t=>t.enabled=next);setCamera(next);}
  async function shareScreen(){if(screen){screenStream.current?.getTracks().forEach(t=>t.stop());screenStream.current=null;setScreen(false);return;}try{const s=await navigator.mediaDevices.getDisplayMedia({video:true});screenStream.current=s;const track=s.getVideoTracks()[0];Object.values(pcs.current).forEach(pc=>{const sender=pc.getSenders().find(x=>x.track?.kind==='video');if(sender)sender.replaceTrack(track);});s.getVideoTracks()[0].onended=()=>setScreen(false);setScreen(true);}catch{setNotice('Screen sharing was cancelled or unavailable.');}}
