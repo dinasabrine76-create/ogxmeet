@@ -27,6 +27,14 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 5e6, // dashboard-sync payloads
 });
 const rooms = new Map();
+function getRoomParticipants(room) {
+  const socketIds = io.sockets.adapter.rooms.get(room) || [];
+
+  return [...socketIds].map(id => ({
+    id,
+    name: io.sockets.sockets.get(id)?.data.name || 'Guest'
+  }));
+}
 
 // Very small in-memory rate limiter for room creation
 const hits = new Map();
@@ -74,6 +82,7 @@ io.on('connection', socket => {
     socket.data.room = room; socket.data.name = String(name || 'Guest').slice(0, 40);
     socket.emit('room-peers', peers.map(id => ({id, name: io.sockets.sockets.get(id)?.data.name || 'Participant'})));
     socket.to(room).emit('peer-joined', {id: socket.id, name: socket.data.name});
+    io.to(room).emit('participants-updated', getRoomParticipants(room));
 
     // Only relay signaling to peers inside the same room
     const sameRoom = id => io.sockets.sockets.get(id)?.data.room === room;
@@ -82,7 +91,13 @@ io.on('connection', socket => {
     socket.on('webrtc-ice', p => sameRoom(p.to) && io.to(p.to).emit('webrtc-ice', {from: socket.id, candidate: p.candidate}));
     socket.on('chat-message', m => io.to(room).emit('chat-message', {id: socket.id, name: socket.data.name, text: String(m?.text || '').slice(0, 1000), time: Date.now()}));
     socket.on('dashboard-sync', data => socket.to(room).emit('dashboard-sync', data));
-    socket.on('disconnect', () => socket.to(room).emit('peer-left', {id: socket.id}));
+    socket.on('disconnect', () => {
+  socket.to(room).emit('peer-left', {id: socket.id});
+
+  setTimeout(() => {
+    io.to(room).emit('participants-updated', getRoomParticipants(room));
+  }, 100);
+});
   });
 });
 
